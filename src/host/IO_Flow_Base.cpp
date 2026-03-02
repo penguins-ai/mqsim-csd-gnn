@@ -189,7 +189,7 @@ IO_Flow_Base::IO_Flow_Base(const sim_object_id_type &name, uint16_t flow_id, LHA
 				STAT_min_request_delay_read = request_delay;
 			}
 			STAT_transferred_bytes_read += request->LBA_count * SECTOR_SIZE_IN_BYTE;
-		} else {
+		} else if(request->Type == Host_IO_Request_Type::WRITE){
 			STAT_serviced_write_request_count++;
 			STAT_sum_device_response_time_write += device_response_time;
 			STAT_sum_request_delay_write += request_delay;
@@ -206,7 +206,7 @@ IO_Flow_Base::IO_Flow_Base(const sim_object_id_type &name, uint16_t flow_id, LHA
 				STAT_min_request_delay_write = request_delay;
 			}
 			STAT_transferred_bytes_write += request->LBA_count * SECTOR_SIZE_IN_BYTE;
-		}
+		}		
 
 		delete request;
 
@@ -390,7 +390,16 @@ IO_Flow_Base::IO_Flow_Base(const sim_object_id_type &name, uint16_t flow_id, LHA
 			sqe->Command_specific[2] = ((uint32_t)((uint16_t)request->LBA_count)) & (uint32_t)(0x0000ffff);
 			sqe->PRP_entry_1 = (DATA_MEMORY_REGION);//Dummy addresses, just to emulate data read/write access
 			sqe->PRP_entry_2 = (DATA_MEMORY_REGION + 0x1000);//Dummy addresses
-		} else {
+		} else if (request->Type == Host_IO_Request_Type::CSD_SAMPLE_IDS) {
+			// CSD sample is a read of the adjacency list — treat as read
+			sqe->Opcode = NVME_READ_OPCODE;
+			sqe->Command_specific[0] = (uint32_t) request->Start_LBA;
+			sqe->Command_specific[1] = (uint32_t)(request->Start_LBA >> 32);
+			sqe->Command_specific[2] = ((uint32_t)((uint16_t)request->LBA_count)) & (uint32_t)(0x0000ffff);
+			sqe->PRP_entry_1 = (DATA_MEMORY_REGION);
+			sqe->PRP_entry_2 = (DATA_MEMORY_REGION + 0x1000);
+		}
+		else {
 			sqe->Opcode = NVME_WRITE_OPCODE;
 			sqe->Command_specific[0] = (uint32_t)request->Start_LBA;
 			sqe->Command_specific[1] = (uint32_t)(request->Start_LBA >> 32);

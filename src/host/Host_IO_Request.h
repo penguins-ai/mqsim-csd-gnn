@@ -5,7 +5,15 @@
 
 namespace Host_Components
 {
-	enum class Host_IO_Request_Type { READ, WRITE };
+	enum class Host_IO_Request_Type { READ, WRITE, CSD_SAMPLE_IDS };
+
+	struct CSD_Sample_Params {
+        uint64_t node_id;               // graph node whose neighbours to sample
+        uint32_t k;                     // number of neighbours to sample
+        uint32_t neighbour_count;       // total neighbours stored at Start_LBA
+        uint32_t seed;                  // random seed
+    };
+
 	class Host_IO_Request
 	{
 	public:
@@ -16,6 +24,7 @@ namespace Host_Components
 		Host_IO_Request_Type Type;
 		uint16_t IO_queue_info;
 		uint16_t Source_flow_id;//Only used in SATA host interface
+		CSD_Sample_Params* CSD_params = nullptr;
 	};
 }
 

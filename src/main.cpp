@@ -9,6 +9,8 @@
 #include "exec/Host_System.h"
 #include "utils/rapidxml/rapidxml.hpp"
 #include "utils/DistributionTypes.h"
+#include "exec/IO_Flow_Parameter_Set.h"
+
 
 using namespace std;
 
@@ -117,7 +119,11 @@ std::vector<std::vector<IO_Flow_Parameter_Set*>*>* read_workload_definitions(con
 						} else if (strcmp(flow_def->name(), "IO_Flow_Parameter_Set_Trace_Based") == 0) {
 							flow = new IO_Flow_Parameter_Set_Trace_Based;
 							((IO_Flow_Parameter_Set_Trace_Based*)flow)->XML_deserialize(flow_def);
+						}else if (strcmp(flow_def->name(), "IO_Flow_Parameter_Set_GNN") == 0) {
+							flow = new IO_Flow_Parameter_Set_GNN;
+							((IO_Flow_Parameter_Set_GNN*)flow)->XML_deserialize(flow_def);
 						}
+
 						scenario_definition->push_back(flow);
 					}
 					io_scenarios->push_back(scenario_definition);

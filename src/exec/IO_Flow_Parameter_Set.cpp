@@ -470,3 +470,51 @@ void IO_Flow_Parameter_Set_Trace_Based::XML_deserialize(rapidxml::xml_node<> *no
 		PRINT_ERROR("Error in IO_Flow_Parameter_Set_Trace_Based!")
 	}
 }
+
+void IO_Flow_Parameter_Set_GNN::XML_serialize(Utils::XmlWriter& xmlwriter)
+{
+    std::string tmp = "IO_Flow_Parameter_Set_GNN";
+    xmlwriter.Write_open_tag(tmp);
+    IO_Flow_Parameter_Set::XML_serialize(xmlwriter);
+
+    std::string attr = "K";
+    std::string val = std::to_string(K);
+    xmlwriter.Write_attribute_string(attr, val);
+
+    attr = "Graph_File_Path";
+    val = Graph_File_Path;
+    xmlwriter.Write_attribute_string(attr, val);
+
+    attr = "Stop_Time";
+    val = std::to_string(Stop_Time);
+    xmlwriter.Write_attribute_string(attr, val);
+
+    attr = "Total_Requests_To_Generate";
+    val = std::to_string(Total_Requests_To_Generate);
+    xmlwriter.Write_attribute_string(attr, val);
+
+    xmlwriter.Write_close_tag();
+}
+
+void IO_Flow_Parameter_Set_GNN::XML_deserialize(rapidxml::xml_node<>* node)
+{
+    IO_Flow_Parameter_Set::XML_deserialize(node);
+    try {
+        for (auto param = node->first_node(); param; param = param->next_sibling()) {
+            if (strcmp(param->name(), "K") == 0) {
+                std::string val = param->value();
+                K = std::stoul(val);
+            } else if (strcmp(param->name(), "Graph_File_Path") == 0) {
+                Graph_File_Path = param->value();
+            } else if (strcmp(param->name(), "Stop_Time") == 0) {
+                std::string val = param->value();
+                Stop_Time = std::stoll(val);
+            } else if (strcmp(param->name(), "Total_Requests_To_Generate") == 0) {
+                std::string val = param->value();
+                Total_Requests_To_Generate = std::stoi(val);
+            }
+        }
+    } catch (...) {
+        PRINT_ERROR("Error in IO_Flow_Parameter_Set_GNN!")
+    }
+}

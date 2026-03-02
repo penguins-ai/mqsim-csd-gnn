@@ -7,6 +7,8 @@
 #include "../host/IO_Flow_Trace_Based.h"
 #include "../utils/StringTools.h"
 #include "../utils/Logical_Address_Partitioning_Unit.h"
+#include "../host/IO_Flow_CSD_GNN.h"
+#include <fstream>
 
 Host_System::Host_System(Host_Parameter_Set* parameters, bool preconditioning_required, SSD_Components::Host_Interface_Base* ssd_host_interface):
 	MQSimEngine::Sim_Object("Host"), preconditioning_required(preconditioning_required)
@@ -74,6 +76,43 @@ Host_System::Host_System(Host_Parameter_Set* parameters, bool preconditioning_re
 				this->IO_flows.push_back(io_flow);
 				break;
 			}
+			case Flow_Type::GNN: {
+			IO_Flow_Parameter_Set_GNN* flow_param = (IO_Flow_Parameter_Set_GNN*)parameters->IO_Flow_Definitions[flow_id];
+			
+			// Load graph nodes from file
+			std::vector<Host_Components::GraphNode> graph_nodes;
+			std::ifstream graph_file(flow_param->Graph_File_Path);
+			if (!graph_file.is_open())
+				throw std::runtime_error("Cannot open graph file: " + flow_param->Graph_File_Path);
+			
+			uint64_t node_id;
+			uint32_t neighbour_count;
+			LHA_type lba;
+			while (graph_file >> node_id >> lba >> neighbour_count) {
+				graph_nodes.push_back({node_id, lba, neighbour_count});
+			}
+			graph_file.close();
+
+			io_flow = new Host_Components::IO_Flow_CSD_GNN(
+				this->ID() + ".IO_Flow.GNN.No_" + std::to_string(flow_id),
+				flow_id,
+				Utils::Logical_Address_Partitioning_Unit::Start_lha_available_to_flow(flow_id),
+				Utils::Logical_Address_Partitioning_Unit::End_lha_available_to_flow(flow_id),
+				FLOW_ID_TO_Q_ID(flow_id), nvme_sq_size, nvme_cq_size,
+				flow_param->Priority_Class,
+				flow_param->Stop_Time,
+				flow_param->Total_Requests_To_Generate,
+				flow_param->K,
+				graph_nodes,
+				ssd_host_interface->GetType(),
+				this->PCIe_root_complex, this->SATA_hba,
+				parameters->Enable_ResponseTime_Logging,
+				parameters->ResponseTime_Logging_Period_Length,
+				parameters->Input_file_path + ".IO_Flow.No_" + std::to_string(flow_id) + ".log");
+
+			this->IO_flows.push_back(io_flow);
+			break;
+		}
 			default:
 				throw "The specified IO flow type is not supported.\n";
 		}

@@ -9,6 +9,7 @@
 #include "User_Request.h"
 #include "Host_Interface_Defs.h"
 
+
 namespace SSD_Components
 {
 class Input_Stream_NVMe : public Input_Stream_Base
@@ -57,10 +58,14 @@ public:
 	uint16_t Get_submission_queue_depth(stream_id_type stream_id);
 	uint16_t Get_completion_queue_depth(stream_id_type stream_id);
 	IO_Flow_Priority_Class::Priority Get_priority_class(stream_id_type stream_id);
+	Input_Stream_NVMe* Get_input_stream(stream_id_type stream_id)
+	{
+		return (Input_Stream_NVMe*)input_streams[stream_id];
+	}
 
-private:
 	void segment_user_request(User_Request *user_request);
 	void inform_host_request_completed(stream_id_type stream_id, User_Request *request);
+	
 };
 
 class Request_Fetch_Unit_NVMe : public Request_Fetch_Unit_Base

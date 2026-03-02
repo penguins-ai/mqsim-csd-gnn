@@ -3,6 +3,8 @@
 #include "Host_Interface_NVMe.h"
 #include "NVM_Transaction_Flash_RD.h"
 #include "NVM_Transaction_Flash_WR.h"
+#include "../host/CSD_Params_Map.h"
+#include "CSD_Compute_Unit.h"
 
 namespace SSD_Components
 {
@@ -81,6 +83,15 @@ inline void Input_Stream_Manager_NVMe::Handle_new_arrived_request(User_Request *
 
 		((Host_Interface_NVMe *)host_interface)->broadcast_user_request_arrival_signal(request);
 	}
+
+	else if (request->Type == UserRequestType::CSD_SAMPLE)
+	{
+		((Input_Stream_NVMe *)input_streams[request->Stream_id])->Waiting_user_requests.push_back(request);
+		((Input_Stream_NVMe *)input_streams[request->Stream_id])->STAT_number_of_read_requests++;
+		segment_user_request(request);
+		((Host_Interface_NVMe *)host_interface)->broadcast_user_request_arrival_signal(request);
+	}
+
 	else
 	{ //This is a write request
 		((Input_Stream_NVMe *)input_streams[request->Stream_id])->Waiting_user_requests.push_back(request);
@@ -102,6 +113,18 @@ inline void Input_Stream_Manager_NVMe::Handle_serviced_request(User_Request *req
 	((Input_Stream_NVMe *)input_streams[stream_id])->On_the_fly_requests--;
 
 	DEBUG("** Host Interface: Request #" << request->ID << " from stream #" << request->Stream_id << " is finished")
+
+	if (request->Type == UserRequestType::CSD_SAMPLE)
+{
+    sim_time_type compute_latency = CSD_Compute_Unit::Execute_sampling(request);
+    Simulator->Register_sim_event(
+        Simulator->Time() + compute_latency,
+        (Host_Interface_NVMe*)host_interface,
+        request,
+        0  // event type ID, we'll define this properly shortly
+    );
+    return;
+}
 
 	//If this is a read request, then the read data should be written to host memory
 	if (request->Type == UserRequestType::READ)
@@ -194,7 +217,7 @@ void Input_Stream_Manager_NVMe::segment_user_request(User_Request *user_request)
 		page_status_type temp = ~(0xffffffffffffffff << (int)transaction_size);
 		access_status_bitmap = temp << (int)(internal_lsa % host_interface->sectors_per_page);
 
-		if (user_request->Type == UserRequestType::READ)
+		if (user_request->Type == UserRequestType::READ || user_request->Type == UserRequestType::CSD_SAMPLE)
 		{
 			NVM_Transaction_Flash_RD *transaction = new NVM_Transaction_Flash_RD(Transaction_Source_Type::USERIO, user_request->Stream_id,
 																				 transaction_size * SECTOR_SIZE_IN_BYTE, lpa, NO_PPA, user_request, user_request->Priority_class, 0, access_status_bitmap, CurrentTimeStamp);
@@ -305,6 +328,14 @@ void Request_Fetch_Unit_NVMe::Process_pcie_read_message(uint64_t address, void *
 			new_request->SizeInSectors = sqe->Command_specific[2] & (LHA_type)(0x0000ffff);
 			new_request->Size_in_byte = new_request->SizeInSectors * SECTOR_SIZE_IN_BYTE;
 			break;
+		case NVME_CSD_SAMPLE_OPCODE:
+		new_request->Type = UserRequestType::CSD_SAMPLE;
+		new_request->Start_LBA = ((LHA_type)sqe->Command_specific[1]) << 31 | (LHA_type)sqe->Command_specific[0];
+		new_request->SizeInSectors = sqe->Command_specific[2] & (LHA_type)(0x0000ffff);
+		new_request->Size_in_byte = new_request->SizeInSectors * SECTOR_SIZE_IN_BYTE;
+		new_request->CSD_params = Host_Components::csd_params_map[sqe->Command_Identifier];
+		Host_Components::csd_params_map.erase(sqe->Command_Identifier);
+		break;
 		default:
 			throw std::invalid_argument("NVMe command is not supported!");
 		}
@@ -407,7 +438,33 @@ void Host_Interface_NVMe::Start_simulation()
 {
 }
 
-void Host_Interface_NVMe::Execute_simulator_event(MQSimEngine::Sim_Event *event) {}
+void Host_Interface_NVMe::Execute_simulator_event(MQSimEngine::Sim_Event *event) {
+	if (event->Type == 0)  // CSD_SAMPLING_COMPLETE — matches the 0 we used above
+    {
+        User_Request* request = static_cast<User_Request*>(event->Parameters);
+        stream_id_type stream_id = request->Stream_id;
+        Input_Stream_NVMe* stream = ((Input_Stream_Manager_NVMe*)input_stream_manager)->Get_input_stream(stream_id);
+
+        // Check if completion queue is full — same logic as tail of Handle_serviced_request
+        if (stream->Completion_head > stream->Completion_tail)
+        {
+            if (stream->Completion_tail + 1 == stream->Completion_head)
+            {
+                stream->Completed_user_requests.push_back(request);
+                return;
+            }
+        }
+        else if (stream->Completion_tail - stream->Completion_head == stream->Completion_queue_size - 1)
+        {
+            stream->Completed_user_requests.push_back(request);
+            return;
+        }
+
+        // Completion queue has space — send completion to host and clean up
+        ((Input_Stream_Manager_NVMe*)input_stream_manager)->inform_host_request_completed(stream_id, request);
+        DELETE_REQUEST_NVME(request);
+    }
+}
 
 uint16_t Host_Interface_NVMe::Get_submission_queue_depth()
 {

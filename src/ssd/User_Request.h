@@ -7,10 +7,11 @@
 #include "../sim/Sim_Defs.h"
 #include "Host_Interface_Defs.h"
 #include "NVM_Transaction.h"
+#include "../host/Host_IO_Request.h"
 
 namespace SSD_Components
 {
-	enum class UserRequestType { READ, WRITE };
+	enum class UserRequestType { READ, WRITE, CSD_SAMPLE};
 	class NVM_Transaction;
 	class User_Request
 	{
@@ -32,6 +33,7 @@ namespace SSD_Components
 		bool ToBeIgnored;
 		void* IO_command_info;//used to store host I/O command info
 		void* Data;
+		Host_Components::CSD_Sample_Params* CSD_params = nullptr;
 	private:
 		static unsigned int lastId;
 	};

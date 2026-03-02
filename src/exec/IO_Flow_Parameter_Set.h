@@ -10,7 +10,7 @@
 #include "../utils/DistributionTypes.h"
 #include "Parameter_Set_Base.h"
 
-enum class Flow_Type { SYNTHETIC, TRACE };
+enum class Flow_Type { SYNTHETIC, TRACE, GNN };
 class IO_Flow_Parameter_Set : public Parameter_Set_Base
 {
 public:
@@ -65,6 +65,19 @@ public:
 	
 	void XML_serialize(Utils::XmlWriter& xmlwriter);
 	void XML_deserialize(rapidxml::xml_node<> *node);
+};
+
+class IO_Flow_Parameter_Set_GNN : public IO_Flow_Parameter_Set
+{
+public:
+    IO_Flow_Parameter_Set_GNN() { this->Type = Flow_Type::GNN; }
+    uint32_t K;                    // number of neighbours to sample
+    std::string Graph_File_Path;   // path to graph adjacency list file
+    unsigned int Total_Requests_To_Generate;
+    sim_time_type Stop_Time;
+
+    void XML_serialize(Utils::XmlWriter& xmlwriter);
+    void XML_deserialize(rapidxml::xml_node<>* node);
 };
 
 #endif // !IO_FLOW_PARAMETER_SET_H
